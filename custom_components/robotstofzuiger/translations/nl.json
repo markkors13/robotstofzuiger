@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Robotstofzuiger",
+        "description": "Kies de robotstofzuiger voor het zijbalkpaneel.",
+        "data": {
+          "vacuum": "Stofzuiger",
+          "naam": "Naam in het paneel"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Robotstofzuiger is al ingesteld."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Robotstofzuiger",
+        "data": {
+          "naam": "Naam in het paneel"
+        }
+      }
+    }
+  }
+}

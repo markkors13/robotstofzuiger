@@ -1,0 +1,27 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Robot vacuum",
+        "description": "Choose the robot vacuum for the sidebar panel.",
+        "data": {
+          "vacuum": "Vacuum",
+          "naam": "Name shown in the panel"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Robot vacuum is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Robot vacuum",
+        "data": {
+          "naam": "Name shown in the panel"
+        }
+      }
+    }
+  }
+}
