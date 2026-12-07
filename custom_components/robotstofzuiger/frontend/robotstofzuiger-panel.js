@@ -261,6 +261,14 @@ const PLATTEGRONDEN = {
   },
 };
 
+// Verdiepingen in de kiezer: kaartnaam van de robot -> label. Alleen kiesbaar
+// als er een plattegrond van is (en de verdieping niet verborgen is).
+const VERDIEPINGEN = [
+  ["Begane grond", "Begane grond"],
+  ["Eerste verdieping", "1e verdieping"],
+  ["Zolder", "Zolder"],
+];
+
 const ONDERDELEN = [
   ["hoofdborstel", "Hoofdborstel", "Om de 300 uur vervangen"],
   ["zijborstel", "Zijborstel", "Om de 200 uur vervangen"],
@@ -366,7 +374,7 @@ class RobotstofzuigerPanel extends HTMLElement {
     this._bezig = new Set();
     this._keuze = { kaart: null, ids: [] };
     this._herhalen = 1;
-    this._kaartWeergave = null;
+    this._verdieping = "Begane grond";
     this._kaartSoort = "plattegrond";
     this._bevestig = null;
   }
@@ -626,8 +634,8 @@ class RobotstofzuigerPanel extends HTMLElement {
         this._render();
         break;
       }
-      case "kaart-weergave":
-        this._kaartWeergave = waarde;
+      case "verdieping":
+        this._verdieping = waarde;
         this._render();
         break;
       case "kaart-soort":
@@ -1010,26 +1018,37 @@ class RobotstofzuigerPanel extends HTMLElement {
     return `<div class="kaart"><h2>Stand voor de volgende beurt</h2>${slim}<div class="standen">${delen.join("")}</div></div>`;
   }
 
+  _verdiepingen() {
+    const kaarten = this._data?.kaarten || [];
+    return VERDIEPINGEN.map(([naam, label]) => {
+      const kaart = kaarten.find((k) => k.naam.trim() === naam);
+      return { naam, label, kaart, kan: Boolean(kaart && this._zichtbaar(kaart) && PLATTEGRONDEN[naam]) };
+    });
+  }
+
+  // De gekozen verdieping (standaard de begane grond).
   _getoondeKaart() {
-    const kaarten = this._zichtbareKaarten();
-    const robot = (this._waarde("kaart") || "").trim();
-    const gewenst = (this._kaartWeergave || robot).trim();
-    return kaarten.find((k) => k.naam.trim() === gewenst) || kaarten.find((k) => k.naam.trim() === robot) || kaarten[0];
+    const kiesbaar = this._verdiepingen().filter((v) => v.kan);
+    if (!kiesbaar.length) return this._zichtbareKaarten()[0];
+    return (kiesbaar.find((v) => v.naam === this._verdieping) || kiesbaar[0]).kaart;
+  }
+
+  _verdiepingKiezer() {
+    const lijst = this._verdiepingen();
+    if (!lijst.some((v) => v.kan)) return "";
+    const gekozen = this._getoondeKaart()?.naam.trim();
+    return `<div class="segment drie verdiepingen" role="tablist" aria-label="Verdieping">${lijst
+      .map(
+        (v) =>
+          `<button role="tab" aria-selected="${v.naam === gekozen}" class="${v.naam === gekozen ? "actief" : ""}" data-actie="verdieping" data-waarde="${esc(v.naam)}" ${v.kan ? "" : "disabled"}>${esc(v.label)}</button>`,
+      )
+      .join("")}</div>`;
   }
 
   _kaart() {
     const kaart = this._getoondeKaart();
     if (!kaart) return "";
-    const kaarten = this._zichtbareKaarten();
-    const kiezer =
-      kaarten.length > 1
-        ? `<div class="tabjes">${kaarten
-            .map(
-              (k) =>
-                `<button class="${k === kaart ? "actief" : ""}" data-actie="kaart-weergave" data-waarde="${esc(k.naam)}">${esc(k.naam.trim())}</button>`,
-            )
-            .join("")}</div>`
-        : "";
+    const kiezer = this._verdiepingKiezer();
     const img = kaart.afbeelding ? this._hass.states[kaart.afbeelding] : undefined;
     const bron = img?.attributes?.entity_picture;
     const tekening = this._plattegrond(kaart);
@@ -1042,9 +1061,12 @@ class RobotstofzuigerPanel extends HTMLElement {
       const huidig =
         kaart.naam.trim() === robotKaart ? kaart.kamers?.find((k) => k.naam === robotKamer)?.id ?? null : null;
       const kamerNu = huidig !== null ? tekening.vlakken.find((v) => this._vlakKamer(kaart, v)?.id === huidig) : undefined;
-      plaatje = `${this._plattegrondSvg(kaart, { huidig })}${
-        kamerNu ? `<p class="sub legenda"><span class="stip"></span>${esc(this._data?.naam || "De robot")} is in de ${esc(kamerNu.naam.toLowerCase())}</p>` : ""
-      }`;
+      const naam = esc(this._data?.naam || "De robot");
+      const elders = VERDIEPINGEN.find(([n]) => n === robotKaart)?.[1] || robotKaart;
+      let legenda = "";
+      if (kamerNu) legenda = `<p class="sub legenda"><span class="stip"></span>${naam} is in de ${esc(kamerNu.naam.toLowerCase())}</p>`;
+      else if (robotKaart && kaart.naam.trim() !== robotKaart) legenda = `<p class="sub legenda">${naam} staat op ${esc(elders.toLowerCase().startsWith("zolder") ? "zolder" : `de ${elders.toLowerCase()}`)}</p>`;
+      plaatje = `${this._plattegrondSvg(kaart, { huidig })}${legenda}`;
     } else {
       plaatje = bron
         ? `<img class="plattegrond" src="${esc(bron)}" alt="Kaart ${esc(kaart.naam.trim())}" loading="lazy">`
@@ -1060,8 +1082,9 @@ class RobotstofzuigerPanel extends HTMLElement {
             .join("")}</div>`
         : "";
     const tijd = soort === "robot" && img?.state ? `<span class="chip">${esc(this._moment(img.state))}</span>` : "";
-    return `<div class="kaart"><div class="rij"><h2>Kaart · ${esc(kaart.naam.trim())}</h2>${tijd}</div>
-      <div class="rij kaartkeuze">${kiezer}${wissel}</div>${plaatje}</div>`;
+    const kop = kiezer ? "Kaart" : `Kaart · ${esc(kaart.naam.trim())}`;
+    return `<div class="kaart"><div class="rij"><h2>${kop}</h2>${tijd}</div>${kiezer}
+      <div class="rij kaartkeuze">${wissel}</div>${plaatje}</div>`;
   }
 
   _dock() {
@@ -1127,7 +1150,9 @@ class RobotstofzuigerPanel extends HTMLElement {
 
     const staat = this._st("vacuum").state;
     const robotKaart = (this._waarde("kaart") || "").trim();
-    const kaarten = this._zichtbareKaarten().filter((k) => k.kamers?.length);
+    // Met verdiepingkiezer alleen de gekozen verdieping, anders alle zichtbare.
+    const kiezer = this._verdiepingKiezer();
+    const kaarten = (kiezer ? [this._getoondeKaart()] : this._zichtbareKaarten()).filter((k) => k?.kamers?.length);
     if (this._keuze.kaart && !kaarten.some((k) => k.naam === this._keuze.kaart)) this._keuze = { kaart: null, ids: [] };
     const verdieping = (kaart) => {
       const ids = this._keuze.kaart === kaart.naam ? this._keuze.ids : [];
@@ -1140,7 +1165,8 @@ class RobotstofzuigerPanel extends HTMLElement {
         ? `<p class="sub">Tik de kamers aan in de volgorde waarin ze schoongemaakt moeten worden.</p>${this._plattegrondSvg(kaart, { kiesbaar: true, ids })}`
         : "";
       const los = this._losseKamers(kaart);
-      return `<div class="kaart"><h2>${esc(kaart.naam.trim())}</h2>${tekening}
+      const titel = VERDIEPINGEN.find(([n]) => n === kaart.naam.trim())?.[1] || kaart.naam.trim();
+      return `<div class="kaart"><h2>${esc(titel)}</h2>${tekening}
         <div class="keuzes kamers">${los
           .map((k) => {
             const nr = ids.indexOf(k.id);
@@ -1169,7 +1195,7 @@ class RobotstofzuigerPanel extends HTMLElement {
         : `<div class="kaart"><h2>Kamers</h2><p class="sub">Geen kamerinformatie van de robot ontvangen.</p>
         <div class="knoppen"><button class="knop licht" data-actie="vernieuwen">Opnieuw ophalen</button></div></div>`;
 
-    return `${this._bediening()}<div class="twee"><div class="stapel">${kamerHtml}</div>${this._standen()}</div>${routineHtml}`;
+    return `${this._bediening()}${kiezer}<div class="twee"><div class="stapel">${kamerHtml}</div>${this._standen()}</div>${routineHtml}`;
   }
 
   // -- onderhoud --------------------------------------------------------------
@@ -1473,6 +1499,11 @@ const CSS = `
   .knop.licht { background: transparent; color: var(--rs-groen); border: 1px solid var(--rs-groen); }
   .segment { display: grid; border: 1px solid var(--rs-rand); border-radius: 22px; overflow: hidden; }
   .segment.drie { grid-template-columns: repeat(3, 1fr); max-width: 280px; }
+  .segment.verdiepingen { max-width: 480px; width: 100%; background: var(--rs-kaart); }
+  .segment.verdiepingen button { font-size: 14px; padding: 0 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kaart .segment.verdiepingen { margin: 10px 0 4px; }
+  .segment button:disabled { opacity: .4; cursor: default; }
+  .segment button + button { border-left: 1px solid var(--rs-rand); }
   .segment button { min-height: 40px; border: none; background: transparent; color: var(--primary-text-color); cursor: pointer; }
   .segment button.actief { background: var(--rs-groen); color: #fff; }
 
