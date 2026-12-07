@@ -9,7 +9,7 @@
 
 const TABS = [
   ["status", "Status"],
-  ["schoonmaken", "Schoonmaken"],
+  ["schoonmaken", "Acties"],
   ["onderhoud", "Onderhoud"],
   ["instellingen", "Instellingen"],
 ];
@@ -354,6 +354,7 @@ const ICONEN = {
   play: "M8,5.14V19.14L19,12.14L8,5.14Z",
   pause: "M14,19H18V5H14M6,19H10V5H6V19Z",
   stop: "M18,18H6V6H18V18Z",
+  pijl: "M8.59,16.58L13.17,12L8.59,7.41L10,6L16,12L10,18L8.59,16.58Z",
   dock: "M10,20V14H14V20H19V12H22L12,3L2,12H5V20H10Z",
   zoek: "M12,8A4,4 0 0,1 16,12A4,4 0 0,1 12,16A4,4 0 0,1 8,12A4,4 0 0,1 12,8M3.05,13H1V11H3.05C3.5,6.83 6.83,3.5 11,3.05V1H13V3.05C17.17,3.5 20.5,6.83 20.95,11H23V13H20.95C20.5,17.17 17.17,20.5 13,20.95V23H11V20.95C6.83,20.5 3.5,17.17 3.05,13M12,5A7,7 0 0,0 5,12A7,7 0 0,0 12,19A7,7 0 0,0 19,12A7,7 0 0,0 12,5Z",
   let: "M13,14H11V10H13M13,18H11V16H13M1,21H23L12,2L1,21Z",
@@ -376,6 +377,7 @@ class RobotstofzuigerPanel extends HTMLElement {
     this._herhalen = 1;
     this._verdieping = "Begane grond";
     this._kaartSoort = "plattegrond";
+    this._geavanceerd = false;
     this._bevestig = null;
   }
 
@@ -636,6 +638,10 @@ class RobotstofzuigerPanel extends HTMLElement {
       }
       case "verdieping":
         this._verdieping = waarde;
+        this._render();
+        break;
+      case "geavanceerd":
+        this._geavanceerd = waarde === "open";
         this._render();
         break;
       case "kaart-soort":
@@ -976,7 +982,7 @@ class RobotstofzuigerPanel extends HTMLElement {
       if (dweilt && this._waarde("route")) delen.push(`route ${stand(this._waarde("route")).toLowerCase()}`);
     }
     if (!delen.length) return "";
-    return `<button class="stand-regel" data-actie="tab" data-waarde="schoonmaken" aria-label="Stand wijzigen op het tabblad Schoonmaken">
+    return `<button class="stand-regel" data-actie="tab" data-waarde="schoonmaken" aria-label="Stand wijzigen op het tabblad Acties">
       <span class="label-inline">Stand</span><span>${esc(delen.join(" · "))}</span></button>`;
   }
 
@@ -995,27 +1001,40 @@ class RobotstofzuigerPanel extends HTMLElement {
 
   _standen() {
     const vac = this._st("vacuum");
-    const delen = [];
     const modus = this._waarde("modus");
-    if (this._id("modus")) {
-      const opties = this._opties("modus").filter((o) => o !== "custom" || o === modus);
-      delen.push(`<div class="stand"><div class="label">Wat</div>${this._keuzes("modus", opties, modus)}</div>`);
-    }
+    // Vaak gekozen: alleen "Wat". Zuigkracht, water en route in het venster Geavanceerd.
+    const wat = this._id("modus")
+      ? this._keuzes("modus", this._opties("modus").filter((o) => o !== "custom" || o === modus), modus)
+      : "";
+    const fijn = [];
     const snelheden = (vac.attributes.fan_speed_list || []).filter((o) => o !== "custom" || o === vac.attributes.fan_speed);
-    if (snelheden.length) {
-      delen.push(`<div class="stand"><div class="label">Zuigkracht</div>${this._keuzes("zuigkracht", snelheden, vac.attributes.fan_speed, "zuigkracht")}</div>`);
-    }
-    for (const [rol, label] of [
-      ["dweilen", "Dweilen (water)"],
-      ["route", "Dweilroute"],
+    if (snelheden.length) fijn.push(["Zuigkracht", this._keuzes("zuigkracht", snelheden, vac.attributes.fan_speed, "zuigkracht"), vac.attributes.fan_speed, "zuigkracht"]);
+    for (const [rol, label, kort] of [
+      ["dweilen", "Dweilen (water)", "water"],
+      ["route", "Dweilroute", "route"],
     ]) {
       if (!this._id(rol)) continue;
       const opties = this._opties(rol).filter((o) => o !== "custom" || o === this._waarde(rol));
-      delen.push(`<div class="stand"><div class="label">${label}</div>${this._keuzes(rol, opties, this._waarde(rol))}</div>`);
+      fijn.push([label, this._keuzes(rol, opties, this._waarde(rol)), this._waarde(rol), kort]);
     }
-    if (!delen.length) return "";
+    if (!wat && !fijn.length) return "";
     const slim = modus === "smart_mode" ? `<p class="sub">Slim: de robot kiest zelf zuigkracht en dweilstand per kamer.</p>` : "";
-    return `<div class="kaart"><h2>Stand voor de volgende beurt</h2>${slim}<div class="standen">${delen.join("")}</div></div>`;
+    const samenvatting = fijn
+      .filter(([, , waarde]) => waarde)
+      .map(([, , waarde, kort]) => `${kort} ${stand(waarde).toLowerCase()}`)
+      .join(" · ");
+    const knop = fijn.length
+      ? `<button class="regel-knop geavanceerd-knop" data-actie="geavanceerd" data-waarde="open">
+          <span><span class="rij-titel">Geavanceerd</span><span class="sub">${esc(samenvatting)}</span></span>${icoon("pijl", 20)}</button>`
+      : "";
+    const venster = this._geavanceerd && fijn.length
+      ? `<div class="venster-achter" data-actie="geavanceerd" data-waarde="dicht">
+          <div class="venster" role="dialog" aria-modal="true" aria-label="Geavanceerd" data-actie="niets">
+            <div class="rij"><h2>Geavanceerd</h2><button class="knop licht" data-actie="geavanceerd" data-waarde="dicht">Klaar</button></div>
+            <div class="standen">${fijn.map(([label, html]) => `<div class="stand"><div class="label">${label}</div>${html}</div>`).join("")}</div>
+          </div></div>`
+      : "";
+    return `<div class="kaart"><h2>Stand voor de volgende beurt</h2>${slim}${wat}${knop}${venster}</div>`;
   }
 
   _verdiepingen() {
@@ -1127,7 +1146,7 @@ class RobotstofzuigerPanel extends HTMLElement {
     const onderhoud = teLaat
       ? `<button class="kaart regel-knop" data-actie="tab" data-waarde="onderhoud"><span>${teLaat} ${teLaat === 1 ? "onderdeel is" : "onderdelen zijn"} toe aan onderhoud</span><span class="chip waarschuwing">Bekijk</span></button>`
       : "";
-    return `${meldHtml}${this._held()}${this._bediening()}${onderhoud}
+    return `${meldHtml}${this._held()}${onderhoud}
       <div class="twee">${this._kaart()}<div class="stapel">${this._laatste()}${this._dock()}</div></div>`;
   }
 
@@ -1412,6 +1431,27 @@ const CSS = `
   .bedien:disabled, .keuze:disabled, .routine:disabled, .knop:disabled, .schakelaar:disabled { opacity: .45; cursor: default; }
 
   .standen { display: grid; gap: 12px; }
+  .geavanceerd-knop {
+    margin-top: 12px; padding: 10px 0 0; border: none; border-top: 1px solid var(--rs-rand);
+    background: none; border-radius: 0;
+  }
+  .geavanceerd-knop > span { display: grid; gap: 2px; }
+  .geavanceerd-knop .sub { margin: 0; }
+  .venster-achter {
+    position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .45);
+    display: flex; align-items: flex-end; justify-content: center;
+  }
+  .venster {
+    width: 100%; max-width: 560px; max-height: 85vh; overflow-y: auto;
+    background: var(--rs-kaart); color: var(--primary-text-color);
+    border-radius: 16px 16px 0 0; padding: 16px 16px calc(20px + env(safe-area-inset-bottom));
+  }
+  .venster .rij { margin-bottom: 12px; }
+  .venster .knop { min-height: 36px; }
+  @media (min-width: 760px) {
+    .venster-achter { align-items: center; }
+    .venster { border-radius: var(--ha-card-border-radius, 12px); }
+  }
   .stapel { display: grid; gap: 12px; align-content: start; }
   .stand-regel {
     display: block; width: 100%;
@@ -1566,4 +1606,7 @@ const CSS = `
   }
 `;
 
-customElements.define("robotstofzuiger-panel", RobotstofzuigerPanel);
+// Bij een nieuwe versie terwijl de app open staat is de naam al bezet.
+if (!customElements.get("robotstofzuiger-panel")) {
+  customElements.define("robotstofzuiger-panel", RobotstofzuigerPanel);
+}
