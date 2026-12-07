@@ -1064,10 +1064,15 @@ class RobotstofzuigerPanel extends HTMLElement {
       .join("")}</div>`;
   }
 
+  // Status: altijd de verdieping waar de robot is (de kaart die hij gebruikt).
+  _robotKaart() {
+    const robot = (this._waarde("kaart") || "").trim();
+    return (this._data?.kaarten || []).find((k) => k.naam.trim() === robot) || this._getoondeKaart();
+  }
+
   _kaart() {
-    const kaart = this._getoondeKaart();
+    const kaart = this._robotKaart();
     if (!kaart) return "";
-    const kiezer = this._verdiepingKiezer();
     const img = kaart.afbeelding ? this._hass.states[kaart.afbeelding] : undefined;
     const bron = img?.attributes?.entity_picture;
     const tekening = this._plattegrond(kaart);
@@ -1081,10 +1086,9 @@ class RobotstofzuigerPanel extends HTMLElement {
         kaart.naam.trim() === robotKaart ? kaart.kamers?.find((k) => k.naam === robotKamer)?.id ?? null : null;
       const kamerNu = huidig !== null ? tekening.vlakken.find((v) => this._vlakKamer(kaart, v)?.id === huidig) : undefined;
       const naam = esc(this._data?.naam || "De robot");
-      const elders = VERDIEPINGEN.find(([n]) => n === robotKaart)?.[1] || robotKaart;
-      let legenda = "";
-      if (kamerNu) legenda = `<p class="sub legenda"><span class="stip"></span>${naam} is in de ${esc(kamerNu.naam.toLowerCase())}</p>`;
-      else if (robotKaart && kaart.naam.trim() !== robotKaart) legenda = `<p class="sub legenda">${naam} staat op ${esc(elders.toLowerCase().startsWith("zolder") ? "zolder" : `de ${elders.toLowerCase()}`)}</p>`;
+      const legenda = kamerNu
+        ? `<p class="sub legenda"><span class="stip"></span>${naam} is in de ${esc(kamerNu.naam.toLowerCase())}</p>`
+        : "";
       plaatje = `${this._plattegrondSvg(kaart, { huidig })}${legenda}`;
     } else {
       plaatje = bron
@@ -1101,8 +1105,8 @@ class RobotstofzuigerPanel extends HTMLElement {
             .join("")}</div>`
         : "";
     const tijd = soort === "robot" && img?.state ? `<span class="chip">${esc(this._moment(img.state))}</span>` : "";
-    const kop = kiezer ? "Kaart" : `Kaart · ${esc(kaart.naam.trim())}`;
-    return `<div class="kaart"><div class="rij"><h2>${kop}</h2>${tijd}</div>${kiezer}
+    const verdieping = VERDIEPINGEN.find(([n]) => n === kaart.naam.trim())?.[1] || kaart.naam.trim();
+    return `<div class="kaart"><div class="rij"><h2>Kaart · ${esc(verdieping)}</h2>${tijd}</div>
       <div class="rij kaartkeuze">${wissel}</div>${plaatje}</div>`;
   }
 
