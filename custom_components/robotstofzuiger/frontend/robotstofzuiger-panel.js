@@ -17,6 +17,12 @@ const VERVERS_MS = 5 * 60_000;
 const BEVESTIG_MS = 4000;
 const SCROLL_RUST_MS = 400;
 
+// Wat er al geladen is, voor de volgende keer dat het paneel opent: HA maakt
+// het paneel bij elk bezoek opnieuw aan. Zo staat alles er meteen en wordt
+// alleen ververst wat verouderd is.
+const GEHEUGEN = {};
+const BEWAARD = ["_data"];
+
 // -- vertalingen --------------------------------------------------------------
 
 const STATUS = {
@@ -447,6 +453,7 @@ class RobotstofzuigerPanel extends HTMLElement {
   }
 
   _bouw() {
+    for (const veld of BEWAARD) if (GEHEUGEN[veld] !== undefined) this[veld] = GEHEUGEN[veld];
     const root = this.shadowRoot;
     root.innerHTML = `<style>${CSS}</style>
       <div class="kop">
@@ -472,7 +479,13 @@ class RobotstofzuigerPanel extends HTMLElement {
     this._render();
   }
 
-  async _laad(vernieuwen = false) {
+  _laad(vernieuwen = false) {
+    if (vernieuwen) return this._laadNu(true);
+    this._laadt ??= this._laadNu().finally(() => (this._laadt = null));
+    return this._laadt;
+  }
+
+  async _laadNu(vernieuwen = false) {
     if (!this._hass) return;
     if (this._hass.connected === false) {
       this._herladen = true;
@@ -919,7 +932,12 @@ class RobotstofzuigerPanel extends HTMLElement {
 
   // -- tekenen ----------------------------------------------------------------
 
+  _bewaar() {
+    for (const veld of BEWAARD) GEHEUGEN[veld] = this[veld];
+  }
+
   _render() {
+    this._bewaar();
     if (!this._main) return;
     vervang(
       this._tabs,
