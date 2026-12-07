@@ -64,6 +64,9 @@ const STATUS = {
   unknown: "Onbekend",
 };
 
+// Statussen waarin de robot in het dock staat.
+const IN_DOCK = new Set(["charging", "charging_complete", "emptying_the_bin", "washing_the_mop", "air_drying_stopping"]);
+
 const VACUUM_STATUS = {
   docked: "In dock",
   cleaning: "Schoonmaken",
@@ -197,6 +200,9 @@ const KAMERS = {
 const PLATTEGRONDEN = {
   "Begane grond": {
     viewBox: "115 140 1295 1185",
+    // Kamer waar het dock staat: in het dock is de robot altijd hier,
+    // ook als de kaart van de robot iets anders zegt.
+    dock: "Bijkeuken",
     vlakken: [
       { naam: "Garage", robot: false, label: [290, 555],
         punten: [[135, 215], [465, 215], [465, 895], [135, 895]] },
@@ -1064,8 +1070,25 @@ class RobotstofzuigerPanel extends HTMLElement {
       .join("")}</div>`;
   }
 
-  // Status: altijd de verdieping waar de robot is (de kaart die hij gebruikt).
+  _inDock() {
+    return this._st("vacuum").state === "docked" || IN_DOCK.has(this._waarde("status"));
+  }
+
+  // De kaart met het dock erop (en de kamer van het dock), als die bekend is.
+  _dockPlek() {
+    for (const kaart of this._data?.kaarten || []) {
+      const p = this._plattegrond(kaart);
+      const vlak = p?.dock && p.vlakken.find((v) => v.naam === p.dock);
+      if (vlak) return { kaart, vlak, kamer: this._vlakKamer(kaart, vlak) };
+    }
+    return null;
+  }
+
+  // Status: altijd de verdieping waar de robot is (de kaart die hij gebruikt;
+  // in het dock de verdieping van het dock).
   _robotKaart() {
+    const dock = this._inDock() ? this._dockPlek() : null;
+    if (dock) return dock.kaart;
     const robot = (this._waarde("kaart") || "").trim();
     return (this._data?.kaarten || []).find((k) => k.naam.trim() === robot) || this._getoondeKaart();
   }
@@ -1082,13 +1105,16 @@ class RobotstofzuigerPanel extends HTMLElement {
       // Huidige kamer alleen op de kaart waar de robot nu is.
       const robotKaart = (this._waarde("kaart") || "").trim();
       const robotKamer = this._waarde("kamer");
-      const huidig =
-        kaart.naam.trim() === robotKaart ? kaart.kamers?.find((k) => k.naam === robotKamer)?.id ?? null : null;
+      const dock = this._inDock() ? this._dockPlek() : null;
+      const inDock = Boolean(dock && dock.kaart === kaart && dock.kamer);
+      let huidig = null;
+      if (inDock) huidig = dock.kamer.id;
+      else if (kaart.naam.trim() === robotKaart) huidig = kaart.kamers?.find((k) => k.naam === robotKamer)?.id ?? null;
       const kamerNu = huidig !== null ? tekening.vlakken.find((v) => this._vlakKamer(kaart, v)?.id === huidig) : undefined;
       const naam = esc(this._data?.naam || "De robot");
-      const legenda = kamerNu
-        ? `<p class="sub legenda"><span class="stip"></span>${naam} is in de ${esc(kamerNu.naam.toLowerCase())}</p>`
-        : "";
+      let legenda = "";
+      if (inDock) legenda = `<p class="sub legenda"><span class="stip"></span>${naam} staat in het dock in de ${esc(dock.vlak.naam.toLowerCase())}</p>`;
+      else if (kamerNu) legenda = `<p class="sub legenda"><span class="stip"></span>${naam} is in de ${esc(kamerNu.naam.toLowerCase())}</p>`;
       plaatje = `${this._plattegrondSvg(kaart, { huidig })}${legenda}`;
     } else {
       plaatje = bron
