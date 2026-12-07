@@ -1177,7 +1177,7 @@ class RobotstofzuigerPanel extends HTMLElement {
       ? `<button class="kaart regel-knop" data-actie="tab" data-waarde="onderhoud"><span>${teLaat} ${teLaat === 1 ? "onderdeel is" : "onderdelen zijn"} toe aan onderhoud</span><span class="chip waarschuwing">Bekijk</span></button>`
       : "";
     return `${meldHtml}${this._held()}${onderhoud}
-      <div class="twee">${this._kaart()}<div class="stapel">${this._laatste()}${this._dock()}</div></div>`;
+      <div class="twee">${this._kaart()}${this._laatste()}</div>`;
   }
 
   // -- schoonmaken ------------------------------------------------------------
@@ -1244,7 +1244,7 @@ class RobotstofzuigerPanel extends HTMLElement {
         : `<div class="kaart"><h2>Kamers</h2><p class="sub">Geen kamerinformatie van de robot ontvangen.</p>
         <div class="knoppen"><button class="knop licht" data-actie="vernieuwen">Opnieuw ophalen</button></div></div>`;
 
-    return `${this._bediening()}${kiezer}<div class="twee"><div class="stapel">${kamerHtml}</div>${this._standen()}</div>${routineHtml}`;
+    return `${this._bediening()}${kiezer}<div class="twee"><div class="stapel">${kamerHtml}</div><div class="stapel">${this._standen()}${this._dock()}</div></div>${routineHtml}`;
   }
 
   // -- onderhoud --------------------------------------------------------------
@@ -1528,7 +1528,7 @@ const CSS = `
   .plattegrond-svg { display: block; width: 100%; height: auto; max-height: 65vh; margin-top: 8px; }
   .plattegrond-svg .vlakken polygon { fill: color-mix(in srgb, var(--primary-text-color) 4%, var(--rs-kaart)); transition: fill .2s; }
   .plattegrond-svg .vlakken polygon.niet { fill: color-mix(in srgb, var(--primary-text-color) 12%, var(--rs-kaart)); }
-  .plattegrond-svg .vlakken polygon.nu { fill: color-mix(in srgb, var(--rs-blauw) 28%, var(--rs-kaart)); }
+  .plattegrond-svg .vlakken polygon.nu { fill: color-mix(in srgb, var(--rs-oranje) 60%, var(--rs-kaart)); }
   .plattegrond-svg .vlakken polygon.kies { cursor: pointer; -webkit-tap-highlight-color: transparent; }
   .plattegrond-svg .vlakken polygon.gekozen { fill: color-mix(in srgb, var(--rs-groen) 35%, var(--rs-kaart)); }
   @media (hover: hover) {
@@ -1544,7 +1544,7 @@ const CSS = `
   .plattegrond-svg text.mini { font-size: 29px; }
   .plattegrond-svg text.niet { fill: var(--secondary-text-color); font-weight: 400; }
   .legenda { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; }
-  .stip { width: 12px; height: 12px; border-radius: 3px; flex: none; background: color-mix(in srgb, var(--rs-blauw) 28%, var(--rs-kaart)); border: 1px solid var(--rs-blauw); }
+  .stip { width: 12px; height: 12px; border-radius: 3px; flex: none; background: color-mix(in srgb, var(--rs-oranje) 60%, var(--rs-kaart)); border: 1px solid var(--rs-oranje); }
   .plattegrond-svg .badge { fill: var(--rs-groen); }
   .plattegrond-svg text.badge-nr { font-size: 36px; font-weight: 700; fill: #fff; }
   .plattegrond { display: block; width: 100%; max-height: 70vh; object-fit: contain; margin-top: 8px; border-radius: 8px; }
