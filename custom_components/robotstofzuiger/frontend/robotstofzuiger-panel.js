@@ -64,6 +64,12 @@ const STATUS = {
   unknown: "Onbekend",
 };
 
+const DOCKACTIES = [
+  ["dock_stofzak", "Stofzak legen"],
+  ["dock_wassen", "Dweil wassen"],
+  ["dock_drogen", "Dweil drogen"],
+];
+
 // Statussen waarin de robot in het dock staat.
 const IN_DOCK = new Set(["charging", "charging_complete", "emptying_the_bin", "washing_the_mop", "air_drying_stopping"]);
 
@@ -384,6 +390,9 @@ class RobotstofzuigerPanel extends HTMLElement {
     this._verdieping = "Begane grond";
     this._kaartSoort = "plattegrond";
     this._geavanceerd = false;
+    // Wat de Start-knop start: kamers (this._keuze), een routine of een dockactie.
+    this._routineKeuze = null;
+    this._dockKeuze = null;
     this._bevestig = null;
   }
 
@@ -615,7 +624,11 @@ class RobotstofzuigerPanel extends HTMLElement {
         this._render();
         break;
       case "vacuum":
-        if (waarde === "start" && !this._bevestigd("start")) return;
+        // Start = verder na pauze, anders wat er gekozen is.
+        if (waarde === "start" && this._st("vacuum").state !== "paused") {
+          this._startKeuze();
+          break;
+        }
         this._dienst("vacuum", waarde, { entity_id: vacuum }, `vacuum:${waarde}`);
         break;
       case "zuigkracht":
@@ -630,14 +643,31 @@ class RobotstofzuigerPanel extends HTMLElement {
       case "knop":
         this._dienst("button", "press", { entity_id: this._id(rol) }, `knop:${rol}`);
         break;
-      case "routine":
-        if (!this._bevestigd(`routine:${waarde}`)) return;
-        this._dienst("button", "press", { entity_id: waarde }, `routine:${waarde}`);
+      case "routine": {
+        const al = this._routineKeuze === waarde;
+        this._wisKeuze();
+        if (!al) this._routineKeuze = waarde;
+        this._render();
         break;
+      }
+      case "dock-keuze": {
+        // Een lopende dockactie stopt meteen; anders kiezen voor Start.
+        if (this._aan(rol)) {
+          this._dienst("switch", "turn_off", { entity_id: this._id(rol) }, `schakel:${rol}`);
+          break;
+        }
+        const al = this._dockKeuze === rol;
+        this._wisKeuze();
+        if (!al) this._dockKeuze = rol;
+        this._render();
+        break;
+      }
       case "kamer": {
         const id = Number(waarde);
         const kaart = doel.dataset.kaart;
         const ids = this._keuze.kaart === kaart ? this._keuze.ids : [];
+        this._routineKeuze = null;
+        this._dockKeuze = null;
         this._keuze = { kaart, ids: ids.includes(id) ? ids.filter((k) => k !== id) : [...ids, id] };
         this._render();
         break;
@@ -661,11 +691,8 @@ class RobotstofzuigerPanel extends HTMLElement {
         this._herhalen = Number(waarde);
         this._render();
         break;
-      case "kamers-start":
-        this._startKamers();
-        break;
       case "kamers-wis":
-        this._keuze = { kaart: null, ids: [] };
+        this._wisKeuze();
         this._render();
         break;
       case "vernieuwen":
@@ -725,12 +752,18 @@ class RobotstofzuigerPanel extends HTMLElement {
     return this._kamerInst(kaart.naam).namen?.[String(kamer.id)] || kamerNaam(kamer.naam);
   }
 
+  // Naam zoals de plattegrond hem toont; zonder tekening de eigen of robotnaam.
+  _naamVan(kaart, kamer) {
+    const vlak = this._plattegrond(kaart)?.vlakken.find((v) => this._vlakKamer(kaart, v)?.id === kamer.id);
+    return vlak ? vlak.naam : this._kamerLabel(kaart, kamer);
+  }
+
   // De robot meldt de kamer met zijn eigen naam; toon de eigen naam als die er is.
   _huidigeKamer(robotNaam) {
     const robotKaart = (this._waarde("kaart") || "").trim();
     const kaart = (this._data?.kaarten || []).find((k) => k.naam.trim() === robotKaart);
     const kamer = kaart?.kamers?.find((k) => k.naam === robotNaam);
-    return kamer ? this._kamerLabel(kaart, kamer) : kamerNaam(robotNaam);
+    return kamer ? this._naamVan(kaart, kamer) : kamerNaam(robotNaam);
   }
 
   // -- plattegrond -------------------------------------------------------------
@@ -812,11 +845,52 @@ class RobotstofzuigerPanel extends HTMLElement {
     this._render();
   }
 
+  _wisKeuze() {
+    this._keuze = { kaart: null, ids: [] };
+    this._routineKeuze = null;
+    this._dockKeuze = null;
+  }
+
+  // Titel en toelichting van de Start-knop voor wat er gekozen is.
+  _keuzeLabel() {
+    const { kaart: kaartNaam, ids } = this._keuze;
+    if (kaartNaam && ids.length) {
+      const kaart = (this._data?.kaarten || []).find((k) => k.naam === kaartNaam);
+      const namen = ids.map((id) => {
+        const kamer = kaart?.kamers?.find((k) => k.id === id);
+        return kamer ? this._naamVan(kaart, kamer) : String(id);
+      });
+      return { titel: `Start ${ids.length} ${ids.length === 1 ? "kamer" : "kamers"}`, sub: namen.join(", ") };
+    }
+    if (this._routineKeuze) {
+      const routine = (this._data?.routines || []).find((r) => r.entity_id === this._routineKeuze);
+      return { titel: "Start routine", sub: routine?.naam || "" };
+    }
+    if (this._dockKeuze) {
+      return { titel: "Start dockactie", sub: DOCKACTIES.find(([rol]) => rol === this._dockKeuze)?.[1] || "" };
+    }
+    return null;
+  }
+
+  async _startKeuze() {
+    if (this._keuze.ids.length) {
+      await this._startKamers();
+    } else if (this._routineKeuze) {
+      const id = this._routineKeuze;
+      this._routineKeuze = null;
+      await this._dienst("button", "press", { entity_id: id }, "vacuum:start");
+    } else if (this._dockKeuze) {
+      const rol = this._dockKeuze;
+      this._dockKeuze = null;
+      await this._dienst("switch", "turn_on", { entity_id: this._id(rol) }, "vacuum:start");
+    }
+  }
+
   async _startKamers() {
     const { kaart, ids } = this._keuze;
     if (!kaart || !ids.length) return;
     const vacuum = this._id("vacuum");
-    this._bezig.add("kamers-start");
+    this._bezig.add("vacuum:start");
     this._render();
     try {
       // Kamer-ID's gelden per kaart: eerst de goede verdieping laden.
@@ -838,7 +912,7 @@ class RobotstofzuigerPanel extends HTMLElement {
     } catch (err) {
       this._melding(foutTekst(err));
     } finally {
-      this._bezig.delete("kamers-start");
+      this._bezig.delete("vacuum:start");
       this._render();
     }
   }
@@ -953,22 +1027,24 @@ class RobotstofzuigerPanel extends HTMLElement {
     const vac = this._st("vacuum");
     const staat = vac.state;
     const bezig = (s) => this._bezig.has(`vacuum:${s}`);
+    // Start doet alleen wat er gekozen is: kamers, een routine of een dockactie.
+    const keuze = this._keuzeLabel();
     let hoofd;
     if (staat === "cleaning") {
       hoofd = ["pause", "Pauzeer", "pause", "aan"];
     } else if (staat === "paused") {
       hoofd = ["start", "Ga verder", "play", "aan"];
-    } else if (this._bevestig === "start") {
-      hoofd = ["start", "Tik nogmaals: hele huis", "play", "bevestig"];
+    } else if (keuze) {
+      hoofd = ["start", esc(keuze.titel), "play", "klaar", false, esc(keuze.sub)];
     } else {
-      hoofd = ["start", "Start", "play", ""];
+      hoofd = ["start", "Start", "play", "", true, "Kies hieronder wat"];
     }
-    const knop = (dienst, label, ic, klasse = "", uit = false) =>
+    const knop = (dienst, label, ic, klasse = "", uit = false, sub = "") =>
       `<button class="bedien ${klasse}" data-actie="vacuum" data-waarde="${dienst}" ${uit || bezig(dienst) ? "disabled" : ""}>
-        ${icoon(ic)}<span>${label}</span></button>`;
+        ${icoon(ic)}<span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</button>`;
     const thuis = staat === "docked";
     return `<div class="bedienrij">
-      ${knop(hoofd[0], hoofd[1], hoofd[2], `hoofd ${hoofd[3]}`)}
+      ${knop(hoofd[0], hoofd[1], hoofd[2], `hoofd ${hoofd[3]}`, hoofd[4], hoofd[5])}
       ${knop("stop", "Stop", "stop", "", thuis || staat === "idle")}
       ${knop("return_to_base", "Naar dock", "dock", "", thuis || staat === "returning")}
       ${knop("locate", "Zoek", "zoek")}
@@ -1137,19 +1213,16 @@ class RobotstofzuigerPanel extends HTMLElement {
   }
 
   _dock() {
-    const acties = [
-      ["dock_stofzak", "Stofzak legen"],
-      ["dock_wassen", "Dweil wassen"],
-      ["dock_drogen", "Dweil drogen"],
-    ].filter(([rol]) => this._id(rol));
+    const acties = DOCKACTIES.filter(([rol]) => this._id(rol));
     if (!acties.length) return "";
     const drogen = getal(this._waarde("dock_drogen_resterend"));
     const droogTekst = drogen ? `<p class="sub">Dweil droogt nog ${this._minuten(drogen * 60)}.</p>` : "";
-    return `<div class="kaart"><h2>Dock</h2>${droogTekst}<div class="dockrij">${acties
-      .map(
-        ([rol, label]) =>
-          `<button class="keuze groot ${this._aan(rol) ? "actief" : ""}" data-actie="schakel" data-rol="${rol}" ${this._bezig.has(`schakel:${rol}`) ? "disabled" : ""}>${label}</button>`,
-      )
+    return `<div class="kaart"><h2>Dock</h2><p class="sub">Kies een actie en druk op Start. Een lopende actie stop je hier.</p>${droogTekst}<div class="dockrij">${acties
+      .map(([rol, label]) => {
+        const loopt = this._aan(rol);
+        const klasse = loopt ? "loopt" : this._dockKeuze === rol ? "actief" : "";
+        return `<button class="keuze groot ${klasse}" data-actie="dock-keuze" data-rol="${rol}" aria-pressed="${this._dockKeuze === rol}" ${this._bezig.has(`schakel:${rol}`) ? "disabled" : ""}>${loopt ? `Stop: ${label.toLowerCase()}` : label}</button>`;
+      })
       .join("")}</div></div>`;
   }
 
@@ -1185,14 +1258,14 @@ class RobotstofzuigerPanel extends HTMLElement {
   _schoonmaken() {
     const routines = this._data.routines || [];
     const routineHtml = routines.length
-      ? `<div class="kaart"><h2>Routines</h2><p class="sub">Ingesteld in de Roborock-app. Tik twee keer om te starten.</p>
+      ? `<div class="kaart"><h2>Routines</h2><p class="sub">Ingesteld in de Roborock-app. Kies er een en druk op Start.</p>
         <div class="routines">${routines
           .map((r) => {
             const st = this._hass.states[r.entity_id];
             const weg = !st || st.state === "unavailable";
-            const bevestig = this._bevestig === `routine:${r.entity_id}`;
-            return `<button class="routine ${bevestig ? "bevestig" : ""}" data-actie="routine" data-waarde="${esc(r.entity_id)}" ${weg || this._bezig.has(`routine:${r.entity_id}`) ? "disabled" : ""}>
-              ${icoon(bevestig ? "play" : "routine")}<span>${esc(bevestig ? `Tik nogmaals: ${r.naam}` : r.naam)}</span>${weg ? `<span class="chip">niet beschikbaar</span>` : ""}</button>`;
+            const gekozen = this._routineKeuze === r.entity_id;
+            return `<button class="routine ${gekozen ? "gekozen" : ""}" data-actie="routine" data-waarde="${esc(r.entity_id)}" aria-pressed="${gekozen}" ${weg ? "disabled" : ""}>
+              ${icoon("routine")}<span>${esc(r.naam)}</span>${weg ? `<span class="chip">niet beschikbaar</span>` : ""}</button>`;
           })
           .join("")}</div></div>`
       : "";
@@ -1206,10 +1279,6 @@ class RobotstofzuigerPanel extends HTMLElement {
     const verdieping = (kaart) => {
       const ids = this._keuze.kaart === kaart.naam ? this._keuze.ids : [];
       const anders = robotKaart && kaart.naam.trim() !== robotKaart;
-      const kan = ids.length && !this._bezig.has("kamers-start") && staat !== "cleaning";
-      const knop = ids.length
-        ? `${anders ? `Wissel naar ${kaart.naam.trim()} en start` : "Start"} ${ids.length} ${ids.length === 1 ? "kamer" : "kamers"}`
-        : "Kies een kamer";
       const tekening = this._plattegrond(kaart)
         ? `<p class="sub">Tik de kamers aan in de volgorde waarin ze schoongemaakt moeten worden.</p>${this._plattegrondSvg(kaart, { kiesbaar: true, ids })}`
         : "";
@@ -1230,10 +1299,8 @@ class RobotstofzuigerPanel extends HTMLElement {
           .join("")}</div>`
             : ""
         }
-        <div class="knoppen">
-          <button class="knop" data-actie="kamers-start" ${kan ? "" : "disabled"}>${esc(knop)}</button>
-          ${ids.length ? `<button class="knop licht" data-actie="kamers-wis">Wissen</button>` : ""}
-        </div>
+        ${ids.length ? `<div class="knoppen"><button class="knop licht" data-actie="kamers-wis">Wissen</button></div>` : ""}
+        ${ids.length && anders ? `<p class="sub">${esc(this._data?.naam || "De robot")} wisselt bij Start eerst naar ${esc(titel.toLowerCase())}.</p>` : ""}
         ${ids.length && staat === "cleaning" ? `<p class="sub">De robot is bezig; pauzeer of stop hem eerst.</p>` : ""}
       </div>`;
     };
@@ -1457,6 +1524,12 @@ const CSS = `
   }
   .bedien.hoofd { border: 2px solid var(--rs-groen); color: var(--rs-groen); font-weight: 500; font-size: 15px; }
   .bedien.hoofd.aan { background: var(--rs-blauw); border-color: var(--rs-blauw); color: #fff; }
+  .bedien.hoofd.klaar { background: var(--rs-groen); border-color: var(--rs-groen); color: #fff; }
+  .bedien small {
+    font-size: 11px; font-weight: 400; line-height: 1.2; opacity: .9;
+    max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .keuze.loopt { background: var(--rs-oranje); border-color: var(--rs-oranje); color: #fff; font-weight: 500; }
   .bedien.hoofd.bevestig { background: var(--rs-oranje); border-color: var(--rs-oranje); color: #fff; }
   .bedien:disabled, .keuze:disabled, .routine:disabled, .knop:disabled, .schakelaar:disabled { opacity: .45; cursor: default; }
 
@@ -1557,8 +1630,8 @@ const CSS = `
   }
   .routine span:first-of-type { flex: 1; }
   .routine .ic { color: var(--rs-groen); }
-  .routine.bevestig { background: var(--rs-oranje); border-color: var(--rs-oranje); color: #fff; }
-  .routine.bevestig .ic { color: #fff; }
+  .routine.bevestig, .routine.gekozen { background: var(--rs-groen); border-color: var(--rs-groen); color: #fff; }
+  .routine.bevestig .ic, .routine.gekozen .ic { color: #fff; }
 
   .knoppen { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .knop {
