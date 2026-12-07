@@ -9,7 +9,7 @@
 
 const TABS = [
   ["status", "Status"],
-  ["schoonmaken", "Kamers"],
+  ["schoonmaken", "Schoonmaken"],
   ["onderhoud", "Onderhoud"],
   ["instellingen", "Instellingen"],
 ];
@@ -222,7 +222,42 @@ const PLATTEGRONDEN = {
     ],
     // Vaste blokken (meterkast, kastenwand) en de trap.
     blokken: [[597, 545, 86, 43], [695, 410, 60, 110]],
-    trap: [695, 712, 220, 118, 8],
+    trappen: [[695, 712, 220, 118, 8]],
+  },
+  // Eerste verdieping: de oorspronkelijke slaapkamer middenboven is gesplitst
+  // in een werkkamer en een badkamer. De robot kent hier alleen de overloop,
+  // de werkkamer en de grote slaapkamer.
+  "Eerste verdieping": {
+    viewBox: "30 75 950 740",
+    vlakken: [
+      { naam: "Slaapkamer", namen: ["slaapkamer", "bedroom", "grote slaapkamer"], label: [255, 365],
+        punten: [[50, 92], [462, 92], [462, 620], [50, 620]] },
+      { naam: "Werkkamer", namen: ["werkkamer", "study"], label: [577, 150], klein: true,
+        punten: [[468, 95], [685, 95], [685, 330], [620, 330], [620, 185], [468, 185]] },
+      { naam: "Badkamer", robot: false, label: [542, 268], klein: "mini",
+        punten: [[468, 188], [617, 188], [617, 327], [468, 327]] },
+      { naam: "Overloop", namen: ["overloop", "hall", "gang"], label: [562, 428], klein: true,
+        punten: [[468, 332], [690, 332], [735, 352], [735, 535], [688, 578], [640, 535], [468, 535]] },
+      { naam: "Slaapkamer", robot: false, label: [828, 235], klein: true,
+        punten: [[690, 95], [965, 95], [965, 352], [735, 352], [690, 332]] },
+      { naam: "Badkamer", robot: false, label: [824, 455], klein: true,
+        punten: [[738, 355], [910, 355], [910, 532], [738, 532]] },
+      { naam: "Slaapkamer", robot: false, label: [578, 690], klein: true,
+        punten: [[468, 538], [640, 538], [688, 580], [688, 798], [468, 798]] },
+      { naam: "Slaapkamer", robot: false, label: [828, 690], klein: true,
+        punten: [[690, 580], [735, 538], [965, 538], [965, 798], [690, 798]] },
+    ],
+    deuren: [
+      [465, 195, 465, 245], // badkamer - grote slaapkamer
+      [465, 395, 465, 432], // grote slaapkamer - overloop
+      [627, 331, 682, 331], // werkkamer - overloop
+      [694, 334, 731, 350], // slaapkamer rechtsboven - overloop
+      [736.5, 440, 736.5, 482], // badkamer - overloop
+      [645, 541, 684, 576], // slaapkamer middenonder - overloop
+      [693, 576, 731, 541], // slaapkamer rechtsonder - overloop
+    ],
+    blokken: [[913, 355, 52, 177], [655, 390, 33, 75]],
+    trappen: [[510, 334, 130, 46, 8], [470, 455, 150, 78, 9]],
   },
 };
 
@@ -720,15 +755,15 @@ class RobotstofzuigerPanel extends HTMLElement {
     const muren = p.vlakken.map((v) => `<polygon points="${punten(v.punten)}"/>`).join("");
     const deuren = p.deuren.map(([x1, y1, x2, y2]) => `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"/>`).join("");
     const blokken = p.blokken.map(([x, y, b, h]) => `<rect x="${x}" y="${y}" width="${b}" height="${h}"/>`).join("");
-    let trap = "";
-    if (p.trap) {
-      const [x, y, b, h, n] = p.trap;
-      const treden = Array.from({ length: n - 1 }, (_, i) => {
-        const tx = x + ((i + 1) * b) / n;
-        return `<line x1="${tx}" y1="${y}" x2="${tx}" y2="${y + h}"/>`;
-      }).join("");
-      trap = `<g class="trap"><rect x="${x}" y="${y}" width="${b}" height="${h}"/>${treden}</g>`;
-    }
+    const trap = (p.trappen || [])
+      .map(([x, y, b, h, n]) => {
+        const treden = Array.from({ length: n - 1 }, (_, i) => {
+          const tx = x + ((i + 1) * b) / n;
+          return `<line x1="${tx}" y1="${y}" x2="${tx}" y2="${y + h}"/>`;
+        }).join("");
+        return `<g class="trap"><rect x="${x}" y="${y}" width="${b}" height="${h}"/>${treden}</g>`;
+      })
+      .join("");
     const labels = vlakken
       .map(({ v, kamer }) => {
         const [x, y] = v.label;
@@ -737,7 +772,7 @@ class RobotstofzuigerPanel extends HTMLElement {
           nr >= 0
             ? `<circle class="badge" cx="${x}" cy="${y - 78}" r="30"/><text class="badge-nr" x="${x}" y="${y - 66}">${nr + 1}</text>`
             : "";
-        return `${badge}<text class="${v.klein ? "klein" : ""} ${kamer ? "" : "niet"}" x="${x}" y="${y}">${esc(v.naam)}</text>`;
+        return `${badge}<text class="${v.klein === "mini" ? "mini" : v.klein ? "klein" : ""} ${kamer ? "" : "niet"}" x="${x}" y="${y}">${esc(v.naam)}</text>`;
       })
       .join("");
     return `<svg class="plattegrond-svg ${kiesbaar ? "kiesbaar" : ""}" viewBox="${p.viewBox}" role="img" aria-label="Plattegrond ${esc(kaart.naam.trim())}">
@@ -933,13 +968,16 @@ class RobotstofzuigerPanel extends HTMLElement {
       if (dweilt && this._waarde("route")) delen.push(`route ${stand(this._waarde("route")).toLowerCase()}`);
     }
     if (!delen.length) return "";
-    return `<button class="stand-regel" data-actie="tab" data-waarde="schoonmaken" aria-label="Stand wijzigen op het tabblad Kamers">
+    return `<button class="stand-regel" data-actie="tab" data-waarde="schoonmaken" aria-label="Stand wijzigen op het tabblad Schoonmaken">
       <span class="label-inline">Stand</span><span>${esc(delen.join(" · "))}</span></button>`;
   }
 
   _keuzes(rol, opties, huidig, actie = "kies") {
     if (!opties.length) return "";
-    return `<div class="keuzes">${opties
+    // Slim is de logische standaard: altijd vooraan.
+    const slim = (o) => (o === "smart" || o === "smart_mode" ? 1 : 0);
+    return `<div class="keuzes">${[...opties]
+      .sort((a, b) => slim(b) - slim(a))
       .map((o) => {
         const sleutel = actie === "zuigkracht" ? `zuigkracht:${o}` : `${rol}:${o}`;
         return `<button class="keuze ${o === huidig ? "actief" : ""}" data-actie="${actie}" data-rol="${rol}" data-waarde="${esc(o)}" ${this._bezig.has(sleutel) ? "disabled" : ""}>${esc(stand(o))}</button>`;
@@ -1275,7 +1313,8 @@ const CSS = `
   .titel { font-size: 20px; font-weight: 400; margin-left: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tabs {
     flex: none;
-    display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+    /* Flex: een lange tabnaam (Schoonmaken) krijgt meer ruimte. */
+    display: flex; gap: 4px;
     padding: 8px max(8px, calc((100% - 944px) / 2));
     background: var(--primary-background-color);
     border-bottom: 1px solid var(--rs-rand);
@@ -1283,7 +1322,7 @@ const CSS = `
   .tabs button {
     min-height: 40px; border-radius: 20px; border: 1px solid var(--rs-rand);
     background: var(--rs-kaart); color: var(--primary-text-color);
-    font-size: 14px; cursor: pointer; padding: 0 4px;
+    font-size: 14px; cursor: pointer; padding: 0 6px; flex: 1 1 auto;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
   .tabs button.actief { background: var(--rs-groen); border-color: var(--rs-groen); color: #fff; font-weight: 500; }
@@ -1406,6 +1445,7 @@ const CSS = `
   .plattegrond-svg .deuren line { stroke: var(--rs-kaart); stroke-width: 18; }
   .plattegrond-svg text { text-anchor: middle; font-size: 46px; font-weight: 500; fill: var(--primary-text-color); }
   .plattegrond-svg text.klein { font-size: 36px; }
+  .plattegrond-svg text.mini { font-size: 29px; }
   .plattegrond-svg text.niet { fill: var(--secondary-text-color); font-weight: 400; }
   .legenda { display: flex; align-items: center; gap: 8px; margin: 6px 0 0; }
   .stip { width: 12px; height: 12px; border-radius: 3px; flex: none; background: color-mix(in srgb, var(--rs-blauw) 28%, var(--rs-kaart)); border: 1px solid var(--rs-blauw); }

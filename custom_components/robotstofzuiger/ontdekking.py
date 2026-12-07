@@ -30,9 +30,12 @@ def _apparaten(hass: HomeAssistant, vacuum: str) -> list[dr.DeviceEntry]:
         return []
     ids = {waarde for _, waarde in robot.identifiers}
     gevonden = [robot]
+    # Een apparaat hoort bij één config entry; config_entries is verouderd.
+    entry_id = getattr(robot, "config_entry_id", None)
+    entry_ids = [entry_id] if entry_id else list(robot.config_entries)
     kandidaten = {
         apparaat.id: apparaat
-        for entry_id in robot.config_entries
+        for entry_id in entry_ids
         for apparaat in dr.async_entries_for_config_entry(apparaten, entry_id)
     }
     for apparaat in kandidaten.values():
