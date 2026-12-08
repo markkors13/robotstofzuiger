@@ -1118,7 +1118,15 @@ class RobotstofzuigerPanel extends HTMLElement {
       fijn.push([label, this._keuzes(rol, opties, this._waarde(rol)), this._waarde(rol), kort]);
     }
     if (!wat && !fijn.length) return "";
-    const slim = modus === "smart_mode" ? `<p class="sub">Slim: de robot kiest zelf zuigkracht en dweilstand per kamer.</p>` : "";
+    // Altijd een uitlegregel, zodat de knoppen niet verspringen als je van stand wisselt.
+    const uitleg = !wat ? ""
+      : modus === "smart_mode" ? "Slim: de robot kiest zelf zuigkracht en dweilstand per kamer."
+      : modus === "vacuum" ? "Zuigen: alleen stofzuigen, zonder dweilen."
+      : modus === "mop" ? "Dweilen: alleen dweilen, zonder stofzuigen."
+      : modus === "custom" ? "Aangepast: de robot volgt de instellingen per kamer."
+      : modus ? `${stand(modus)}: stofzuigen en dweilen in één beurt.`
+      : "Kies hoe de robot de volgende beurt schoonmaakt.";
+    const slim = uitleg ? `<p class="sub">${esc(uitleg)}</p>` : "";
     const samenvatting = fijn
       .filter(([, , waarde]) => waarde)
       .map(([, , waarde, kort]) => `${kort} ${stand(waarde).toLowerCase()}`)
