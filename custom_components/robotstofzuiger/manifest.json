@@ -1,7 +1,7 @@
 {
   "domain": "robotstofzuiger",
   "name": "Robotstofzuiger",
-  "codeowners": [],
+  "codeowners": ["@markkors13"],
   "config_flow": true,
   "dependencies": [
     "frontend",
@@ -12,10 +12,10 @@
   "after_dependencies": [
     "roborock"
   ],
-  "documentation": "https://github.com/OWNER/robotstofzuiger",
+  "documentation": "https://github.com/markkors13/robotstofzuiger",
   "integration_type": "service",
   "iot_class": "local_push",
-  "issue_tracker": "https://github.com/OWNER/robotstofzuiger/issues",
+  "issue_tracker": "https://github.com/markkors13/robotstofzuiger/issues",
   "requirements": [],
   "single_config_entry": true,
   "version": "0.1.0"
