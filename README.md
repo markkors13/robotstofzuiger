@@ -12,3 +12,7 @@ Entiteiten worden gevonden via het apparaat van de gekozen stofzuiger (en het bi
 ## Installeren
 
 Kopieer `custom_components/robotstofzuiger` naar `config/custom_components`, herstart Home Assistant en voeg de integratie *Robotstofzuiger* toe. Na een wijziging in alleen het paneel (JS) is herladen van de integratie genoeg.
+
+## Licentie
+
+[PolyForm Noncommercial 1.0.0](LICENSE): vrij te gebruiken, aan te passen en te delen voor privé- en ander niet-commercieel gebruik. Commercieel gebruik is niet toegestaan.
