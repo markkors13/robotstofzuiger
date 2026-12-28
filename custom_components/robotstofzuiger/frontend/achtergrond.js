@@ -28,18 +28,22 @@ const E=(x,y,a,b,f,e='')=>`<ellipse cx="${x}" cy="${y}" rx="${a}" ry="${b}" fill
 // -- tekening (d: donker) ---------------------------------------------------
 
 function teken(d) {const vl=d?'#4d3625':'#d9ab76',vn=d?'#3b291c':'#bf8f5c',wit=d?'#d5dadb':'#ffffff';
+ const achter=(x,y)=>[-312+(x+312)*.87,-34+(y+34)*.87].map(v=>+v.toFixed(1)),vlak=(...p)=>'M'+p.map(q=>q.join(' ')).join('L')+'Z';
  return R(-10,176,1200,18,d?'#4a5a59':'#ffffff')+R(-10,193,1200,3,'#000',0,'opacity=".18"')
  +P('M-10 196H1190V540H-10Z',vl)+rep(25,i=>{const x=-200+i*66;return L(`M${590+(x-590)*.62} 196L${590+(x-590)*1.5} 420`,vn,1.6)})+rep(16,i=>{const y=206+seed(i+4,100),x=seed(i+9,1100);return L(`M${x} ${y}h40`,vn,1.4,'opacity=".7"')})
  +P('M1010 226C900 214 520 208 300 222S150 262 330 268S640 258 700 260L700 298C600 300 420 300 280 296S10 262 130 220S800 184 1010 206Z',d?'#8a6747':'#f4d6ab','opacity=".85"')
- +E(975,226,104,9,'#000','opacity=".2"')
+ // Dock: de diepte loopt naar hetzelfde verdwijnpunt als de planken, (590, 38).
+ // Dat ligt links van het dock, dus daar is de zijkant te zien.
+ +E(952,225,100,9,'#000','opacity=".2"')
  +`<g transform="translate(902 72)">`
- +P('M130 8L156 -4V138L130 152Z',d?'#8b9598':'#c3cacc')+P('M130 70L156 58V61L130 73Z',d?'#6d7679':'#a3abae')
- +P('M4 8L32 -8H156L130 8Z',d?'#c4cbcd':'#f4f6f6')+L('M67 8L94 -8M4 8L32 -8H156',d?'#8b9598':'#bcc4c6',1.4)
- +R(6,100,122,54,d?'#23292c':'#343b3e',3)+R(18,108,98,40,d?'#14181a':'#23292c',4)
+ +P(vlak([4,4],[4,153],achter(0,153),achter(0,4)),d?'#7f8a8d':'#c3cacc')
+ +P(vlak([8,65],[8,70],achter(0,70),achter(0,65)),d?'#596265':'#98a1a4')
+ +P(vlak([0,6],[1,4],[129,4],achter(130,4),achter(0,4)),d?'#c4cbcd':'#eef1f1')+L('M'+[[65,4],achter(65,4)].map(p=>p.join(' ')).join('L'),d?'#8b9598':'#bcc4c6',1.2)
+ +R(6,100,118,54,d?'#14181a':'#23292c')+P('M124 100V154L86 137V100Z',d?'#23292c':'#3a4245')+P('M6 137H86L124 154H6Z',d?'#2c3336':'#4a5356')
  +R(0,96,9,58,d?'#b4bcbe':'#e6eaea',2)+R(121,96,9,58,d?'#a5adb0':'#d9dedf',2)
- +R(0,4,130,62,wit,8)+R(0,4,130,62,'url(#dockglans)',8)+R(50,53,30,2.4,d?'#8b9598':'#b3bbbd',1.2)
- +R(0,65,130,5,d?'#596265':'#8d9699')+R(0,69,130,46,d?'#c6cdcf':'#f6f8f8',8)+R(0,111,130,5,'#000',2,'opacity=".12"')
- +P('M-4 148H134L148 166H-18Z',d?'#9ba4a7':'#dfe4e5')+rep(3,i=>L(`M${-4-i*4} ${152+i*4.5}H${134+i*4}`,d?'#838c8f':'#c2c9cb',1.4))
+ +R(0,4,130,62,wit,3)+R(0,4,130,62,'url(#dockglans)',3)+R(50,53,30,2.4,d?'#8b9598':'#b3bbbd',1.2)
+ +R(0,65,130,5,d?'#596265':'#8d9699')+R(0,69,130,46,d?'#c6cdcf':'#f6f8f8',3)+R(0,111,130,5,'#000',2,'opacity=".12"')
+ +P('M0 152H130L151 161H15Z',d?'#9ba4a7':'#dfe4e5')+rep(3,i=>{const y=154.500+i*2.3,k=(y+34)/186;return L(`M${-312+312*k} ${y}H${-312+442*k}`,d?'#838c8f':'#c2c9cb',1.4)})
  +'</g>'+`<defs><linearGradient id="dockglans" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity=".6"></stop><stop offset="1" stop-color="#8fa0a5" stop-opacity=".28"></stop></linearGradient></defs>`
  +'<g transform="translate(-60 -20)">'+E(806,292,100,16,'#000','opacity=".28"')
  +L('M728 284l-30 8M726 287l-18 18M731 290l-3 17',d?'#d8d2c8':'#454b4e',2.6)
