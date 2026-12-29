@@ -1456,7 +1456,8 @@ const CSS = `
   :host {
     --rs-groen: var(--success-color, #2fb46e);
     /* Donkerder groen: witte tekst erop haalt een contrast van 4,5:1. */
-    --rs-groen-vol: color-mix(in srgb, var(--rs-groen) 78%, #000);
+    --rs-groen-vol: var(--paneel-knop-kleur, color-mix(in srgb, var(--rs-groen) 78%, #000));
+    --rs-op-groen: var(--paneel-knop-tekst, #fff);
     --rs-blauw: #4a90e2;
     --rs-oranje: #f57c00;
     --rs-rood: var(--error-color, #db4437);
@@ -1501,7 +1502,7 @@ const CSS = `
     font-size: 14px; cursor: pointer; padding: 0 6px; flex: 1 1 auto;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .tabs button.actief { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; font-weight: 500; }
+  .tabs button.actief { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: var(--rs-op-groen); font-weight: 500; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   main {
     max-width: 960px; margin: 0 auto;
@@ -1559,7 +1560,7 @@ const CSS = `
   }
   .bedien.hoofd { border: 2px solid var(--rs-groen); color: color-mix(in srgb, var(--rs-groen) 60%, var(--primary-text-color)); font-weight: 500; font-size: 15px; }
   .bedien.hoofd.aan { background: color-mix(in srgb, var(--rs-blauw) 78%, #000); border-color: color-mix(in srgb, var(--rs-blauw) 78%, #000); color: #fff; }
-  .bedien.hoofd.klaar { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; }
+  .bedien.hoofd.klaar { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: var(--rs-op-groen); }
   .bedien small {
     font-size: 11px; font-weight: 400; line-height: 1.2; opacity: .9;
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
@@ -1622,7 +1623,7 @@ const CSS = `
     background: transparent; color: var(--primary-text-color); font-size: 14px; cursor: pointer;
     display: inline-flex; align-items: center; gap: 6px;
   }
-  .keuze.actief { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; font-weight: 500; }
+  .keuze.actief { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: var(--rs-op-groen); font-weight: 500; }
   .keuze b {
     display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
     border-radius: 50%; background: rgba(255,255,255,.3); font-size: 12px;
@@ -1665,13 +1666,13 @@ const CSS = `
   }
   .routine span:first-of-type { flex: 1; }
   .routine .ic { color: var(--rs-groen); }
-  .routine.bevestig, .routine.gekozen { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; }
-  .routine.bevestig .ic, .routine.gekozen .ic { color: #fff; }
+  .routine.bevestig, .routine.gekozen { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: var(--rs-op-groen); }
+  .routine.bevestig .ic, .routine.gekozen .ic { color: var(--rs-op-groen); }
 
   .knoppen { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .knop {
     min-height: 44px; padding: 0 18px; border-radius: 22px; border: none;
-    background: var(--rs-groen-vol); color: #fff; font-weight: 500; cursor: pointer;
+    background: var(--rs-groen-vol); color: var(--rs-op-groen); font-weight: 500; cursor: pointer;
   }
   .knop.klein { min-height: 36px; padding: 0 14px; font-size: 14px; }
   .knop.licht { background: transparent; color: color-mix(in srgb, var(--rs-groen) 60%, var(--primary-text-color)); border: 1px solid var(--rs-groen); }
@@ -1683,7 +1684,7 @@ const CSS = `
   .segment button:disabled { opacity: .4; cursor: default; }
   .segment button + button { border-left: 1px solid var(--rs-rand); }
   .segment button { min-height: 40px; border: none; background: transparent; color: var(--primary-text-color); cursor: pointer; }
-  .segment button.actief { background: var(--rs-groen-vol); color: #fff; }
+  .segment button.actief { background: var(--rs-groen-vol); color: var(--rs-op-groen); }
 
   .chip {
     display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 10px; white-space: nowrap;
