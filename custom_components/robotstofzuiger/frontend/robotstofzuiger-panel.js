@@ -7,10 +7,6 @@
  * telefoon eerst.
  */
 
-// Zelfde ?v= als dit bestand, zodat een update ook de achtergrond ververst.
-// De hash in ?v= gaat alleen over dit bestand: hoog a= op als achtergrond.js wijzigt.
-const ACHTERGROND = import(`./achtergrond.js${new URL(import.meta.url).search || "?"}&a=2`);
-
 const TABS = [
   ["status", "Status"],
   ["schoonmaken", "Acties"],
@@ -313,7 +309,9 @@ const getal = (waarde) => {
 const fmt = (waarde, decimalen = 0) => {
   const n = getal(waarde);
   if (n === null) return "–";
-  return n.toLocaleString("nl-NL", { minimumFractionDigits: decimalen, maximumFractionDigits: decimalen });
+  const tekst = n.toLocaleString("nl-NL", { minimumFractionDigits: decimalen, maximumFractionDigits: decimalen });
+  // Afgerond op nul: geen minteken ("-0,0").
+  return /^-[0,]+$/.test(tekst) ? tekst.slice(1) : tekst;
 };
 
 const zinnetje = (sleutel) => {
@@ -411,7 +409,6 @@ class RobotstofzuigerPanel extends HTMLElement {
   set hass(hass) {
     const eerste = !this._hass;
     this._hass = hass;
-    this._achtergrond?.zetDonker(Boolean(hass.themes?.darkMode));
     if (this._menu) this._menu.hass = hass;
     if (eerste) {
       this._bouw();
@@ -470,10 +467,6 @@ class RobotstofzuigerPanel extends HTMLElement {
     this._main = root.querySelector("main");
     this._scroll = root.querySelector(".scroll");
     this._tabs = root.querySelector(".tabs");
-    ACHTERGROND.then(({ Achtergrond }) => {
-      this._achtergrond = new Achtergrond(this);
-      this._achtergrond.zetDonker(Boolean(this._hass.themes?.darkMode));
-    }).catch((fout) => console.warn("Achtergrond niet geladen", fout));
     if (customElements.get("ha-menu-button")) {
       this._menu = document.createElement("ha-menu-button");
       this._menu.hass = this._hass;
@@ -482,6 +475,8 @@ class RobotstofzuigerPanel extends HTMLElement {
       root.querySelector(".menu").appendChild(this._menu);
     }
     root.addEventListener("click", (ev) => this._klik(ev));
+    // Zonder luisteraar op touchstart toont Safari (iOS) geen :active.
+    root.addEventListener("touchstart", () => {}, { passive: true });
     root.addEventListener("change", (ev) => this._wijziging(ev));
     root.addEventListener("input", (ev) => this._invoer(ev));
     this._scroll.addEventListener("scroll", () => (this._gescrold = Date.now()), { passive: true });
@@ -1460,6 +1455,8 @@ class RobotstofzuigerPanel extends HTMLElement {
 const CSS = `
   :host {
     --rs-groen: var(--success-color, #2fb46e);
+    /* Donkerder groen: witte tekst erop haalt een contrast van 4,5:1. */
+    --rs-groen-vol: color-mix(in srgb, var(--rs-groen) 78%, #000);
     --rs-blauw: #4a90e2;
     --rs-oranje: #f57c00;
     --rs-rood: var(--error-color, #db4437);
@@ -1475,8 +1472,10 @@ const CSS = `
     color: var(--primary-text-color);
     font-family: var(--paper-font-body1_-_font-family, Roboto, system-ui, sans-serif);
     -webkit-font-smoothing: antialiased;
+    font-variant-numeric: tabular-nums;
   }
   * { box-sizing: border-box; }
+  button:active:not(:disabled) { opacity: .6; }
   button { -webkit-tap-highlight-color: transparent; font: inherit; }
   .kop {
     flex: none;
@@ -1502,12 +1501,13 @@ const CSS = `
     font-size: 14px; cursor: pointer; padding: 0 6px; flex: 1 1 auto;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .tabs button.actief { background: var(--rs-groen); border-color: var(--rs-groen); color: #fff; font-weight: 500; }
+  .tabs button.actief { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; font-weight: 500; }
   .scroll { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
   main {
     max-width: 960px; margin: 0 auto;
     padding: 12px 12px calc(24px + env(safe-area-inset-bottom));
     display: grid; gap: 12px;
+    grid-template-columns: minmax(0, 1fr);
   }
   .twee { display: grid; gap: 12px; grid-template-columns: 1fr; align-items: start; }
   .twee:empty { display: none; }
@@ -1526,7 +1526,7 @@ const CSS = `
   .rij-titel { font-size: 15px; font-weight: 500; }
   .ic { fill: currentColor; flex: none; }
 
-  .melding { display: flex; align-items: center; gap: 10px; padding: 4px 0; color: var(--rs-rood); font-weight: 500; flex-wrap: wrap; }
+  .melding { display: flex; align-items: center; gap: 10px; padding: 4px 0; color: color-mix(in srgb, var(--rs-rood) 60%, var(--primary-text-color)); font-weight: 500; flex-wrap: wrap; }
   .melding span { flex: 1; min-width: 160px; }
   .regel-knop {
     display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%;
@@ -1557,15 +1557,15 @@ const CSS = `
     border: 1px solid var(--rs-rand); background: var(--rs-kaart); color: var(--primary-text-color);
     font-size: 13px; cursor: pointer; text-align: center;
   }
-  .bedien.hoofd { border: 2px solid var(--rs-groen); color: var(--rs-groen); font-weight: 500; font-size: 15px; }
-  .bedien.hoofd.aan { background: var(--rs-blauw); border-color: var(--rs-blauw); color: #fff; }
-  .bedien.hoofd.klaar { background: var(--rs-groen); border-color: var(--rs-groen); color: #fff; }
+  .bedien.hoofd { border: 2px solid var(--rs-groen); color: color-mix(in srgb, var(--rs-groen) 60%, var(--primary-text-color)); font-weight: 500; font-size: 15px; }
+  .bedien.hoofd.aan { background: color-mix(in srgb, var(--rs-blauw) 78%, #000); border-color: color-mix(in srgb, var(--rs-blauw) 78%, #000); color: #fff; }
+  .bedien.hoofd.klaar { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; }
   .bedien small {
     font-size: 11px; font-weight: 400; line-height: 1.2; opacity: .9;
     max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .keuze.loopt { background: var(--rs-oranje); border-color: var(--rs-oranje); color: #fff; font-weight: 500; }
-  .bedien.hoofd.bevestig { background: var(--rs-oranje); border-color: var(--rs-oranje); color: #fff; }
+  .keuze.loopt { background: color-mix(in srgb, var(--rs-oranje) 66%, #000); border-color: color-mix(in srgb, var(--rs-oranje) 66%, #000); color: #fff; font-weight: 500; }
+  .bedien.hoofd.bevestig { background: color-mix(in srgb, var(--rs-oranje) 66%, #000); border-color: color-mix(in srgb, var(--rs-oranje) 66%, #000); color: #fff; }
   .bedien:disabled, .keuze:disabled, .routine:disabled, .knop:disabled, .schakelaar:disabled { opacity: .45; cursor: default; }
 
   .standen { display: grid; gap: 12px; }
@@ -1622,7 +1622,7 @@ const CSS = `
     background: transparent; color: var(--primary-text-color); font-size: 14px; cursor: pointer;
     display: inline-flex; align-items: center; gap: 6px;
   }
-  .keuze.actief { background: var(--rs-groen); border-color: var(--rs-groen); color: #fff; font-weight: 500; }
+  .keuze.actief { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; font-weight: 500; }
   .keuze b {
     display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px;
     border-radius: 50%; background: rgba(255,255,255,.3); font-size: 12px;
@@ -1665,16 +1665,16 @@ const CSS = `
   }
   .routine span:first-of-type { flex: 1; }
   .routine .ic { color: var(--rs-groen); }
-  .routine.bevestig, .routine.gekozen { background: var(--rs-groen); border-color: var(--rs-groen); color: #fff; }
+  .routine.bevestig, .routine.gekozen { background: var(--rs-groen-vol); border-color: var(--rs-groen-vol); color: #fff; }
   .routine.bevestig .ic, .routine.gekozen .ic { color: #fff; }
 
   .knoppen { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
   .knop {
     min-height: 44px; padding: 0 18px; border-radius: 22px; border: none;
-    background: var(--rs-groen); color: #fff; font-weight: 500; cursor: pointer;
+    background: var(--rs-groen-vol); color: #fff; font-weight: 500; cursor: pointer;
   }
   .knop.klein { min-height: 36px; padding: 0 14px; font-size: 14px; }
-  .knop.licht { background: transparent; color: var(--rs-groen); border: 1px solid var(--rs-groen); }
+  .knop.licht { background: transparent; color: color-mix(in srgb, var(--rs-groen) 60%, var(--primary-text-color)); border: 1px solid var(--rs-groen); }
   .segment { display: grid; border: 1px solid var(--rs-rand); border-radius: 22px; overflow: hidden; }
   .segment.drie { grid-template-columns: repeat(3, 1fr); max-width: 280px; }
   .segment.verdiepingen { max-width: 480px; width: 100%; background: var(--rs-kaart); }
@@ -1683,15 +1683,15 @@ const CSS = `
   .segment button:disabled { opacity: .4; cursor: default; }
   .segment button + button { border-left: 1px solid var(--rs-rand); }
   .segment button { min-height: 40px; border: none; background: transparent; color: var(--primary-text-color); cursor: pointer; }
-  .segment button.actief { background: var(--rs-groen); color: #fff; }
+  .segment button.actief { background: var(--rs-groen-vol); color: #fff; }
 
   .chip {
     display: inline-block; font-size: 12px; padding: 3px 9px; border-radius: 10px; white-space: nowrap;
     background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent); color: var(--secondary-text-color);
   }
-  .chip.goed { background: color-mix(in srgb, var(--rs-groen) 18%, transparent); color: var(--rs-groen); }
-  .chip.waarschuwing { background: color-mix(in srgb, var(--rs-oranje) 20%, transparent); color: var(--rs-oranje); }
-  .chip.fout { background: color-mix(in srgb, var(--rs-rood) 18%, transparent); color: var(--rs-rood); }
+  .chip.goed { background: color-mix(in srgb, var(--rs-groen) 18%, transparent); color: color-mix(in srgb, var(--rs-groen) 60%, var(--primary-text-color)); }
+  .chip.waarschuwing { background: color-mix(in srgb, var(--rs-oranje) 20%, transparent); color: color-mix(in srgb, var(--rs-oranje) 60%, var(--primary-text-color)); }
+  .chip.fout { background: color-mix(in srgb, var(--rs-rood) 18%, transparent); color: color-mix(in srgb, var(--rs-rood) 60%, var(--primary-text-color)); }
 
   .lijst { list-style: none; margin: 0; padding: 0; }
   .lijst li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--rs-rand); }
