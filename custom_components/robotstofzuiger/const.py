@@ -60,5 +60,8 @@ ROLLEN: dict[str, str] = {
     "dock_drogen": "mop_drying",
 }
 
+# Voortgang van een kamerstart (dispatcher), naar alle open panelen.
+SIGNAAL_START = f"{DOMAIN}_start"
+
 # Kaart- en kamerinformatie van de robot verandert zelden.
 KAARTEN_CACHE_S = 600

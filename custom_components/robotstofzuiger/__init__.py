@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
 import hashlib
 import inspect
 from pathlib import Path
@@ -11,6 +12,7 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
+from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
@@ -21,8 +23,10 @@ from .const import (
     PANEEL_STATISCH,
     PANEEL_TITEL,
     PANEEL_URL,
+    SIGNAAL_START,
 )
 from .ontdekking import KaartenCache
+from .starten import Kamerstart
 from .websocket import async_registreer as async_registreer_websocket
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -30,7 +34,16 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 FRONTEND_MAP = Path(__file__).parent / "frontend"
 PANEEL_BESTAND = "robotstofzuiger-panel.js"
 
-type RobotstofzuigerConfigEntry = ConfigEntry[KaartenCache]
+
+@dataclass
+class Gegevens:
+    """Wat er zolang de integratie geladen is wordt bijgehouden."""
+
+    kaarten: KaartenCache
+    start: Kamerstart
+
+
+type RobotstofzuigerConfigEntry = ConfigEntry[Gegevens]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -66,7 +79,7 @@ async def _async_registreer_paneel(hass: HomeAssistant) -> None:
 
 async def async_setup_entry(hass: HomeAssistant, entry: RobotstofzuigerConfigEntry) -> bool:
     """Registreer het paneel."""
-    entry.runtime_data = KaartenCache()
+    entry.runtime_data = Gegevens(KaartenCache(), Kamerstart(hass, entry))
     # Geen herlaad bij gewijzigde opties: het paneel leest naam en
     # kamerinstellingen bij elke aanvraag opnieuw.
     await _async_registreer_paneel(hass)
@@ -76,4 +89,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: RobotstofzuigerConfigEnt
 async def async_unload_entry(hass: HomeAssistant, entry: RobotstofzuigerConfigEntry) -> bool:
     """Haal het paneel weg."""
     frontend.async_remove_panel(hass, PANEEL_URL, warn_if_unknown=False)
+    # Een lopende start stopt mee; open panelen moeten dat weten.
+    async_dispatcher_send(hass, SIGNAAL_START, None)
     return True

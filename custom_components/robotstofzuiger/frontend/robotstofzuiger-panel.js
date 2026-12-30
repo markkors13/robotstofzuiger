@@ -321,6 +321,13 @@ const zinnetje = (sleutel) => {
 const stand = (sleutel) => STANDEN[sleutel] || zinnetje(sleutel);
 const kamerNaam = (naam) => KAMERS[String(naam || "").trim().toLowerCase()] || String(naam || "").trim();
 
+// Fase van een kamerstart -> tekst op de Start-knop en de uitleg eronder.
+const STARTFASEN = {
+  wisselt: ["Wisselt…", (kaart) => `De robot wisselt naar ${kaart} en start daarna vanzelf. Dit duurt meestal minder dan een minuut; je kunt de app sluiten.`],
+  start: ["Start…", () => "De startopdracht gaat naar de robot."],
+  gestart: ["Gestart", () => "De robot heeft de opdracht en begint zo."],
+};
+
 // callWS weigert met een Error, met {code, message} of bij verbindingsverlies
 // met {type: "result", success: false, error: {code, message}}.
 const foutTekst = (err) =>
@@ -402,6 +409,8 @@ class RobotstofzuigerPanel extends HTMLElement {
     this._routineKeuze = null;
     this._dockKeuze = null;
     this._bevestig = null;
+    // Voortgang van een kamerstart; Home Assistant voert die uit.
+    this._start = null;
   }
 
   // -- levenscyclus -----------------------------------------------------------
@@ -413,6 +422,7 @@ class RobotstofzuigerPanel extends HTMLElement {
     if (eerste) {
       this._bouw();
       this._laad();
+      this._volgStart();
       return;
     }
     if (this._herladen && hass.connected !== false) {
@@ -444,7 +454,10 @@ class RobotstofzuigerPanel extends HTMLElement {
 
   connectedCallback() {
     this._timer = setInterval(() => this._laad(), VERVERS_MS);
-    if (this._hass && this._main) this._laad();
+    if (this._hass && this._main) {
+      this._laad();
+      this._volgStart();
+    }
   }
 
   disconnectedCallback() {
@@ -452,6 +465,26 @@ class RobotstofzuigerPanel extends HTMLElement {
     clearTimeout(this._scrollWacht);
     clearTimeout(this._bevestigTimer);
     this._scrollWacht = null;
+    this._volgt?.then((stop) => stop?.()).catch(() => {});
+    this._volgt = null;
+  }
+
+  // De verbinding meldt zich na een onderbreking zelf weer aan.
+  _volgStart() {
+    if (!this.isConnected || this._volgt) return;
+    const volgt = this._hass.connection
+      .subscribeMessage(
+        (stand) => {
+          this._start = stand;
+          this._render();
+        },
+        { type: "robotstofzuiger/start_volgen" },
+      )
+      .catch(() => {
+        // Later opnieuw proberen, bij het volgende verversen.
+        if (this._volgt === volgt) this._volgt = null;
+      });
+    this._volgt = volgt;
   }
 
   _bouw() {
@@ -501,6 +534,7 @@ class RobotstofzuigerPanel extends HTMLElement {
       this._herladen = false;
       this._ids = null;
       this._sleutel = this._stateSleutel();
+      this._volgStart();
     } catch (err) {
       if (verbindingWeg(err)) {
         this._herladen = true;
@@ -641,6 +675,11 @@ class RobotstofzuigerPanel extends HTMLElement {
         this._render();
         break;
       case "vacuum":
+        // Tijdens het wisselen van verdieping breekt Stop de start af.
+        if (waarde === "stop" && this._start?.fase === "wisselt") {
+          this._annuleerStart();
+          break;
+        }
         // Start = verder na pauze, anders wat er gekozen is.
         if (waarde === "start" && this._st("vacuum").state !== "paused") {
           this._startKeuze();
@@ -707,6 +746,9 @@ class RobotstofzuigerPanel extends HTMLElement {
       case "herhalen":
         this._herhalen = Number(waarde);
         this._render();
+        break;
+      case "start-opnieuw":
+        this._startKamers(this._start);
         break;
       case "kamers-wis":
         this._wisKeuze();
@@ -903,34 +945,29 @@ class RobotstofzuigerPanel extends HTMLElement {
     }
   }
 
-  async _startKamers() {
-    const { kaart, ids } = this._keuze;
-    if (!kaart || !ids.length) return;
-    const vacuum = this._id("vacuum");
+  // Home Assistant wisselt zo nodig van verdieping en start daarna, ook als de
+  // app intussen sluit; de voortgang komt binnen via _volgStart.
+  async _startKamers({ kaart, kamers, herhalen } = { ...this._keuze, kamers: this._keuze.ids, herhalen: this._herhalen }) {
+    if (!kaart || !kamers.length || this._bezig.has("vacuum:start")) return;
     this._bezig.add("vacuum:start");
     this._render();
     try {
-      // Kamer-ID's gelden per kaart: eerst de goede verdieping laden.
-      if (this._id("kaart") && (this._waarde("kaart") || "").trim() !== kaart.trim()) {
-        const optie = this._opties("kaart").find((o) => o.trim() === kaart.trim()) ?? kaart;
-        await this._hass.callService("select", "select_option", { entity_id: this._id("kaart"), option: optie });
-        const tot = Date.now() + 30_000;
-        while ((this._waarde("kaart") || "").trim() !== kaart.trim()) {
-          if (Date.now() > tot) throw new Error(`De robot wisselde niet naar ${kaart.trim()}`);
-          await new Promise((klaar) => setTimeout(klaar, 500));
-        }
-      }
-      await this._hass.callService("vacuum", "send_command", {
-        entity_id: vacuum,
-        command: "app_segment_clean",
-        params: [{ segments: ids, repeat: this._herhalen }],
-      });
+      await this._hass.callWS({ type: "robotstofzuiger/kamers_starten", kaart, kamers, herhalen });
       this._keuze = { kaart: null, ids: [] };
     } catch (err) {
       this._melding(foutTekst(err));
     } finally {
       this._bezig.delete("vacuum:start");
       this._render();
+    }
+  }
+
+  async _annuleerStart() {
+    try {
+      const gelukt = await this._hass.callWS({ type: "robotstofzuiger/start_annuleren" });
+      if (!gelukt) this._melding("De robot heeft de startopdracht al");
+    } catch (err) {
+      this._melding(foutTekst(err));
     }
   }
 
@@ -972,8 +1009,31 @@ class RobotstofzuigerPanel extends HTMLElement {
 
   // -- status -----------------------------------------------------------------
 
+  _startFout() {
+    if (this._start?.fase !== "fout") return null;
+    return [
+      `Niet gestart: ${this._start.tekst}`,
+      `<button class="knop klein" data-actie="start-opnieuw" ${this._bezig.has("vacuum:start") ? "disabled" : ""}>Opnieuw</button>`,
+    ];
+  }
+
+  _meldingHtml([tekst, knop]) {
+    return `<div class="melding">${icoon("let", 20)}<span>${esc(tekst)}</span>${knop}</div>`;
+  }
+
+  // Onder de bedienknoppen: wat er met de laatste start gebeurt.
+  _startVoortgang() {
+    const fout = this._startFout();
+    if (fout) return `<div class="kaart waarschuwing" role="alert">${this._meldingHtml(fout)}</div>`;
+    const fase = STARTFASEN[this._start?.fase];
+    if (!fase || this._st("vacuum").state === "cleaning") return "";
+    return `<div class="kaart startregel" role="status">${esc(fase[1](this._start.kaart.trim()))}</div>`;
+  }
+
   _meldingen() {
     const uit = [];
+    const nietGestart = this._startFout();
+    if (nietGestart) uit.push(nietGestart);
     const fout = this._waarde("fout");
     if (fout && fout !== "none") uit.push([`Stofzuiger: ${FOUTEN[fout] || zinnetje(fout)}`, ""]);
     const dockFout = this._waarde("dock_fout");
@@ -1056,6 +1116,8 @@ class RobotstofzuigerPanel extends HTMLElement {
       hoofd = ["pause", "Pauzeer", "pause", "aan"];
     } else if (staat === "paused") {
       hoofd = ["start", "Ga verder", "play", "aan"];
+    } else if (STARTFASEN[this._start?.fase]) {
+      hoofd = ["start", STARTFASEN[this._start.fase][0], "play", "klaar loopt", true, esc(this._start.kaart.trim())];
     } else if (keuze) {
       hoofd = ["start", esc(keuze.titel), "play", "klaar", false, esc(keuze.sub)];
     } else {
@@ -1065,9 +1127,10 @@ class RobotstofzuigerPanel extends HTMLElement {
       `<button class="bedien ${klasse}" data-actie="vacuum" data-waarde="${dienst}" ${uit || bezig(dienst) ? "disabled" : ""}>
         ${icoon(ic)}<span>${label}</span>${sub ? `<small>${sub}</small>` : ""}</button>`;
     const thuis = staat === "docked";
+    const wisselt = this._start?.fase === "wisselt";
     return `<div class="bedienrij">
       ${knop(hoofd[0], hoofd[1], hoofd[2], `hoofd ${hoofd[3]}`, hoofd[4], hoofd[5])}
-      ${knop("stop", "Stop", "stop", "", thuis || staat === "idle")}
+      ${knop("stop", "Stop", "stop", "", !wisselt && (thuis || staat === "idle"))}
       ${knop("return_to_base", "Naar dock", "dock", "", thuis || staat === "returning")}
       ${knop("locate", "Zoek", "zoek")}
     </div>`;
@@ -1273,7 +1336,7 @@ class RobotstofzuigerPanel extends HTMLElement {
     const teLaat = this._teLaat();
     const meldHtml = meldingen.length
       ? `<div class="kaart waarschuwing">${meldingen
-          .map(([tekst, knop]) => `<div class="melding">${icoon("let", 20)}<span>${esc(tekst)}</span>${knop}</div>`)
+          .map((melding) => this._meldingHtml(melding))
           .join("")}</div>`
       : "";
     const onderhoud = teLaat
@@ -1341,7 +1404,7 @@ class RobotstofzuigerPanel extends HTMLElement {
         : `<div class="kaart"><h2>Kamers</h2><p class="sub">Geen kamerinformatie van de robot ontvangen.</p>
         <div class="knoppen"><button class="knop licht" data-actie="vernieuwen">Opnieuw ophalen</button></div></div>`;
 
-    return `${this._bediening()}${kiezer}<div class="twee"><div class="stapel">${kamerHtml}</div><div class="stapel">${this._standen()}${this._dock()}</div></div>${routineHtml}`;
+    return `${this._bediening()}${this._startVoortgang()}${kiezer}<div class="twee"><div class="stapel">${kamerHtml}</div><div class="stapel">${this._standen()}${this._dock()}</div></div>${routineHtml}`;
   }
 
   // -- onderhoud --------------------------------------------------------------
@@ -1568,6 +1631,8 @@ const CSS = `
   .keuze.loopt { background: color-mix(in srgb, var(--rs-oranje) 66%, #000); border-color: color-mix(in srgb, var(--rs-oranje) 66%, #000); color: #fff; font-weight: 500; }
   .bedien.hoofd.bevestig { background: color-mix(in srgb, var(--rs-oranje) 66%, #000); border-color: color-mix(in srgb, var(--rs-oranje) 66%, #000); color: #fff; }
   .bedien:disabled, .keuze:disabled, .routine:disabled, .knop:disabled, .schakelaar:disabled { opacity: .45; cursor: default; }
+  .bedien.loopt:disabled { opacity: 1; }
+  .startregel { font-size: 14px; line-height: 1.4; }
 
   .standen { display: grid; gap: 12px; }
   .geavanceerd-knop {
